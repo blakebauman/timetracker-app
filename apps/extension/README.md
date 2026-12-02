@@ -30,8 +30,11 @@ apps/extension/
   token in the `set-auth-token` header; the client stores it in
   `chrome.storage.local` and re-sends it as `Authorization: Bearer`. The
   background service worker reuses that token to poll the running timer and
-  update the badge. On a `401` the worker clears the token and the popup returns
-  to the login form. There is no refresh token.
+  update the badge. On a `401` (from a poll, an action, or the popup's own
+  session check on open) the worker clears the token and flags the session as
+  expired: the badge shows an amber `!` with a "session expired" tooltip, and
+  the popup's login form says why it's back. Signing in clears the flag; an
+  explicit sign-out never sets it. There is no refresh token.
 - **Server trust:** the extension is trusted by its pinned origin
   (`chrome-extension://<id>`) in the worker's `trustedOrigins`
   (`apps/web/src/worker/auth.ts`) — not by disabling CSRF.
