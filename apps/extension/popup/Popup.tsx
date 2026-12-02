@@ -1,5 +1,7 @@
 import { useState, useEffect, useRef } from "react";
-import { normalizeApiUrl, DEFAULT_API_URL } from "../lib/apiUrl";
+import { ArrowUpRight, LoaderCircle, Play, Settings, Square } from "lucide-react";
+import { clockGlyph, MARK_FACE_RATIO } from "@timetracker/core/brand-mark";
+import { appLinkFor, normalizeApiUrl, DEFAULT_API_URL } from "../lib/apiUrl";
 import { makeAuthClient, type ExtAuthClient } from "../lib/auth-client";
 import { TaskCapture } from "./TaskCapture";
 
@@ -11,18 +13,14 @@ interface TimerState {
   projectId: string | null;
 }
 
-// CSS variable shortcuts
-const c = {
-  bg: "var(--bg)",
-  bgMuted: "var(--bg-muted)",
-  fg: "var(--fg)",
-  fgMuted: "var(--fg-muted)",
-  border: "var(--border)",
-  inputBorder: "var(--input-border)",
-  accentBg: "var(--accent-bg)",
-  brand: "var(--brand)",
-  brandDisabled: "var(--brand-disabled)",
-};
+// The shared mark (packages/core/src/brand-mark.ts) on the theme's red — the
+// same geometry as the toolbar icon and the web app's rail.
+const MARK_INNER =
+  `<circle cx="16" cy="16" r="16" fill="var(--primary)"/>` + clockGlyph(16, 16, 32 * MARK_FACE_RATIO);
+
+function BrandMark() {
+  return <svg viewBox="0 0 32 32" aria-hidden="true" dangerouslySetInnerHTML={{ __html: MARK_INNER }} />;
+}
 
 function formatElapsed(ms: number): string {
   const s = Math.floor(ms / 1000);
@@ -38,7 +36,13 @@ export function Popup() {
   const [elapsed, setElapsed] = useState(0);
   const [initializing, setInitializing] = useState(true);
   const [loading, setLoading] = useState(false);
+  // A start or stop the server refused. ("Session expired" never shows here:
+  // the worker clears the token first and the popup is already on sign-in.)
+  const [timerError, setTimerError] = useState<string | null>(null);
+  // The settings field's text (a draft until saved) and the validated base
+  // the popup actually uses — only the latter reaches a request or a link.
   const [apiUrl, setApiUrl] = useState<string>(DEFAULT_API_URL);
+  const [apiBase, setApiBase] = useState<string>(DEFAULT_API_URL);
   const [showSettings, setShowSettings] = useState(false);
   const [apiUrlError, setApiUrlError] = useState<string | null>(null);
   const [user, setUser] = useState<{ email: string; name?: string } | null>(null);
@@ -59,6 +63,7 @@ export function Popup() {
     chrome.runtime.sendMessage({ type: "GET_STATE" }, async (res) => {
       const base = (res?.apiUrl && normalizeApiUrl(res.apiUrl)) || DEFAULT_API_URL;
       setApiUrl(base);
+      setApiBase(base);
       if (res?.timerState) {
         setTimerState(res.timerState);
         setDescription(res.timerState.description);
@@ -183,30 +188,39 @@ export function Popup() {
   };
 
   const handleStart = () => {
+    if (loading) return;
     setLoading(true);
+    setTimerError(null);
     chrome.runtime.sendMessage({ type: "START_TIMER", description }, (res) => {
       setLoading(false);
-      if (res?.ok) {
-        setTimerState({
-          running: true,
-          entryId: res.entry.id,
-          startedAt: new Date(res.entry.start).getTime(),
-          description,
-          projectId: null,
-        });
+      if (!res?.ok) {
+        setTimerError("Couldn't start the timer. Check your connection and try again.");
+        return;
       }
+      setTimerState({
+        running: true,
+        entryId: res.entry.id,
+        startedAt: new Date(res.entry.start).getTime(),
+        description,
+        projectId: null,
+      });
     });
   };
 
   const handleStop = () => {
+    if (loading) return;
     setLoading(true);
+    setTimerError(null);
     chrome.runtime.sendMessage({ type: "STOP_TIMER" }, (res) => {
       setLoading(false);
-      if (res?.ok) {
-        setTimerState(null);
-        setDescription("");
-        setElapsed(0);
+      if (!res?.ok && res?.error !== "No running timer") {
+        setTimerError("Couldn't stop the timer. Check your connection and try again.");
+        return;
       }
+      // Stopped — or already stopped elsewhere ("No running timer"): idle either way.
+      setTimerState(null);
+      setDescription("");
+      setElapsed(0);
     });
   };
 
@@ -223,6 +237,7 @@ export function Popup() {
         if (res?.ok) {
           const base = res.url ?? normalized;
           setApiUrl(base);
+          setApiBase(base);
           // Rebuild the client against the new backend and re-check the session.
           const client = makeAuthClient(base);
           clientRef.current = client;
@@ -242,208 +257,215 @@ export function Popup() {
 
   const isRunning = timerState?.running;
 
-  const inputStyle: React.CSSProperties = {
-    width: "100%",
-    border: `1px solid ${c.inputBorder}`,
-    borderRadius: 4,
-    padding: "6px 8px",
-    fontSize: 13,
-    outline: "none",
-    boxSizing: "border-box",
-    background: c.bg,
-    color: c.fg,
-  };
-
-  const btnPrimary = (disabled: boolean): React.CSSProperties => ({
-    width: "100%",
-    padding: "8px 0",
-    background: disabled ? c.brandDisabled : c.brand,
-    color: "#fff",
-    border: "none",
-    borderRadius: 6,
-    fontWeight: 600,
-    fontSize: 14,
-    cursor: disabled ? "not-allowed" : "pointer",
-  });
-
-  // ── Loading skeleton ─────────────────────────────────────────────────────────
+  // ── Loading ──────────────────────────────────────────────────────────────
+  // The readout's idle face, so a signed-in open doesn't flash another layout.
   if (initializing) {
     return (
-      <div style={{ display: "flex", flexDirection: "column" }}>
-        <div style={{ padding: "12px 14px", borderBottom: `1px solid ${c.border}`, background: c.bg }}>
-          <span style={{ fontFamily: "monospace", fontSize: 22, fontWeight: 700, color: c.fgMuted, letterSpacing: 1 }}>
-            00:00:00
-          </span>
-        </div>
-        <div style={{ padding: "12px 14px", height: 80 }} />
+      <div aria-busy="true">
+        <header className="header">
+          <span className="readout">00:00:00</span>
+        </header>
+        <div className="section" style={{ height: 64 }} />
       </div>
     );
   }
 
-  // ── Login form ───────────────────────────────────────────────────────────────
+  // ── Sign in ──────────────────────────────────────────────────────────────
   if (!user) {
+    const submitLogin = () => (codeSent ? handleVerifyCode() : handleSendCode());
     return (
-      <div style={{ display: "flex", flexDirection: "column" }}>
-        <div style={{ padding: "12px 14px", borderBottom: `1px solid ${c.border}`, background: c.bg }}>
-          <span style={{ fontFamily: "monospace", fontSize: 22, fontWeight: 700, color: c.fgMuted, letterSpacing: 1 }}>
-            00:00:00
+      <div>
+        <header className="header">
+          <span className="brand">
+            <BrandMark />
+            Time Tracker
           </span>
-        </div>
+        </header>
 
-        <div style={{ padding: "14px" }}>
+        <form
+          className="section stack"
+          onSubmit={(e) => {
+            e.preventDefault();
+            submitLogin();
+          }}
+        >
           {sessionExpired && (
-            <p role="status" style={{ fontSize: 12, color: c.fgMuted, margin: "0 0 10px" }}>
+            <p role="status" className="note">
               Your session expired. Sign in to pick up where you left off.
             </p>
           )}
-          <p style={{ fontSize: 13, fontWeight: 600, color: c.fg, marginBottom: 10 }}>
-            Sign in to Time Tracker
-          </p>
-          <label style={{ fontSize: 12, color: c.fgMuted, display: "block", marginBottom: 3 }}>Email</label>
-          <input
-            type="email"
-            value={loginEmail}
-            onChange={(e) => {
-              setLoginEmail(e.target.value);
-              setCodeSent(false);
-              setLoginCode("");
-            }}
-            onKeyDown={(e) => e.key === "Enter" && (codeSent ? handleVerifyCode() : handleSendCode())}
-            placeholder="you@example.com"
-            style={{ ...inputStyle, marginBottom: 8 }}
-          />
+          <h1 className="headline">Sign in to Time Tracker</h1>
+          <label className="stack" style={{ gap: 4 }}>
+            <span className="label">Email</span>
+            <input
+              type="email"
+              className="field"
+              value={loginEmail}
+              onChange={(e) => {
+                setLoginEmail(e.target.value);
+                setCodeSent(false);
+                setLoginCode("");
+              }}
+              placeholder="you@example.com"
+              autoComplete="email"
+              autoFocus={!codeSent}
+              required
+            />
+          </label>
           {codeSent && (
-            <>
-              <label style={{ fontSize: 12, color: c.fgMuted, display: "block", marginBottom: 3 }}>
-                6-digit code (check your email)
-              </label>
+            <label className="stack" style={{ gap: 4 }}>
+              <span className="label">6-digit code from your email</span>
               <input
+                className="field"
                 inputMode="numeric"
                 autoComplete="one-time-code"
                 value={loginCode}
                 onChange={(e) => setLoginCode(e.target.value)}
-                onKeyDown={(e) => e.key === "Enter" && handleVerifyCode()}
                 placeholder="123456"
                 autoFocus
-                style={{ ...inputStyle, marginBottom: 10 }}
+                style={{ fontFamily: "var(--font-mono)", letterSpacing: "0.1em" }}
               />
-            </>
+            </label>
           )}
           {loginError && (
-            <p style={{ fontSize: 12, color: c.brand, marginBottom: 8 }}>{loginError}</p>
+            <p className="note" data-tone="error" role="alert">
+              {loginError}
+            </p>
           )}
-          {codeSent ? (
-            <button
-              onClick={handleVerifyCode}
-              disabled={loginLoading || !loginCode.trim()}
-              style={btnPrimary(loginLoading || !loginCode.trim())}
-            >
-              {loginLoading ? "Verifying..." : "Verify code"}
-            </button>
-          ) : (
-            <button onClick={handleSendCode} disabled={loginLoading} style={btnPrimary(loginLoading)}>
-              {loginLoading ? "Sending..." : "Email me a code"}
-            </button>
-          )}
-        </div>
+          <button
+            type="submit"
+            className="btn btn-primary btn-block"
+            disabled={loginLoading || (codeSent ? !loginCode.trim() : !loginEmail.trim())}
+            aria-busy={loginLoading || undefined}
+          >
+            {loginLoading && <LoaderCircle className="spinner" aria-hidden="true" />}
+            {codeSent ? (loginLoading ? "Verifying…" : "Verify code") : loginLoading ? "Sending…" : "Email me a code"}
+          </button>
+        </form>
       </div>
     );
   }
 
-  // ── Authenticated UI ─────────────────────────────────────────────────────────
+  // ── Signed in ────────────────────────────────────────────────────────────
   return (
-    <div style={{ display: "flex", flexDirection: "column" }}>
-      {/* Header */}
-      <div style={{
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "space-between",
-        padding: "12px 14px",
-        borderBottom: `1px solid ${c.border}`,
-        background: isRunning ? c.accentBg : c.bg,
-      }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-          {isRunning && (
-            <span style={{
-              width: 8, height: 8, borderRadius: "50%",
-              background: c.brand, animation: "pulse 1.5s infinite", flexShrink: 0,
-            }} />
-          )}
-          <span style={{
-            fontFamily: "monospace", fontSize: 22, fontWeight: 700,
-            color: isRunning ? c.brand : c.fgMuted, letterSpacing: 1,
-          }}>
-            {isRunning ? formatElapsed(elapsed * 1000) : "00:00:00"}
-          </span>
-        </div>
-        <button onClick={() => setShowSettings(!showSettings)} style={{
-          background: "none", border: "none", cursor: "pointer",
-          fontSize: 18, color: c.fgMuted, padding: "2px 6px",
-        }} title="Settings">⚙</button>
-      </div>
+    <div>
+      <header className="header">
+        <span
+          className="readout"
+          data-running={isRunning || undefined}
+          aria-label={isRunning ? `${formatElapsed(elapsed * 1000)} elapsed` : "No timer running"}
+        >
+          {isRunning && <span className="running-dot" aria-hidden="true" />}
+          {isRunning ? formatElapsed(elapsed * 1000) : "00:00:00"}
+        </span>
+        <button
+          type="button"
+          className="btn btn-ghost btn-icon"
+          onClick={() => setShowSettings(!showSettings)}
+          aria-label="Settings"
+          title="Settings"
+          aria-expanded={showSettings}
+          aria-controls="settings-panel"
+        >
+          <Settings aria-hidden="true" />
+        </button>
+      </header>
 
-      {/* Settings panel */}
       {showSettings && (
-        <div style={{ padding: "10px 14px", borderBottom: `1px solid ${c.border}`, background: c.bgMuted }}>
-          <label style={{ fontSize: 12, color: c.fgMuted, display: "block", marginBottom: 4 }}>API URL</label>
-          <div style={{ display: "flex", gap: 6, marginBottom: apiUrlError ? 4 : 8 }}>
-            <input
-              value={apiUrl}
-              onChange={(e) => { setApiUrl(e.target.value); setApiUrlError(null); }}
-              style={{ ...inputStyle, padding: "4px 8px", fontSize: 12 }}
-              placeholder="https://timetracker.run"
-            />
-            <button onClick={handleSaveApiUrl} style={{
-              background: c.brand, color: "#fff", border: "none",
-              borderRadius: 4, padding: "4px 10px", fontSize: 12, cursor: "pointer",
-            }}>Save</button>
-          </div>
-          {apiUrlError && (
-            <p style={{ fontSize: 11, color: c.brand, margin: "0 0 8px" }}>{apiUrlError}</p>
-          )}
-          {user && (
-            <p style={{ fontSize: 11, color: c.fgMuted, margin: "0 0 6px" }}>
+        <div id="settings-panel" className="panel stack">
+          <form
+            className="stack"
+            style={{ gap: 4 }}
+            onSubmit={(e) => {
+              e.preventDefault();
+              handleSaveApiUrl();
+            }}
+          >
+            <label className="label" htmlFor="api-url">
+              API URL
+            </label>
+            <div className="row" style={{ gap: 8 }}>
+              <input
+                id="api-url"
+                className="field field-sm grow"
+                value={apiUrl}
+                onChange={(e) => {
+                  setApiUrl(e.target.value);
+                  setApiUrlError(null);
+                }}
+                placeholder="https://timetracker.run"
+                aria-invalid={apiUrlError ? true : undefined}
+                aria-describedby={apiUrlError ? "api-url-error" : undefined}
+              />
+              <button type="submit" className="btn btn-outline btn-sm">
+                Save
+              </button>
+            </div>
+            {apiUrlError && (
+              <p id="api-url-error" className="note" data-tone="error">
+                {apiUrlError}
+              </p>
+            )}
+          </form>
+          <div className="row" style={{ gap: 8 }}>
+            <p className="note truncate grow" title={user.email}>
               Signed in as {user.email}
             </p>
-          )}
-          <button onClick={handleSignOut} style={{
-            width: "100%", padding: "5px 0", background: "none",
-            color: c.brand, border: `1px solid ${c.brand}`,
-            borderRadius: 4, fontSize: 12, cursor: "pointer",
-          }}>Sign out</button>
+            <button type="button" className="btn btn-outline btn-sm" onClick={handleSignOut}>
+              Sign out
+            </button>
+          </div>
         </div>
       )}
 
-      {/* Timer controls */}
-      <div style={{ padding: "12px 14px" }}>
-        {isRunning ? (
-          <div>
-            <p style={{
-              fontSize: 12, color: c.fgMuted, marginBottom: 4,
-              overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap",
-            }}>
+      {/* The transport: the disc sits at the row's right-hand end in both
+          states, so Start and Stop are pressed in the same spot. */}
+      <div className="section stack">
+        <div className="row">
+          {isRunning ? (
+            <p
+              className="description truncate grow"
+              data-empty={!timerState.description || undefined}
+              title={timerState.description || undefined}
+            >
               {timerState.description || "No description"}
             </p>
-            <button onClick={handleStop} disabled={loading} style={btnPrimary(loading)}>
-              {loading ? "Stopping..." : "■ Stop"}
-            </button>
-          </div>
-        ) : (
-          <div>
+          ) : (
             <input
+              className="field grow"
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               onKeyDown={(e) => e.key === "Enter" && handleStart()}
               placeholder="What are you working on?"
-              style={{ ...inputStyle, borderRadius: 6, padding: "8px 10px", marginBottom: 8 }}
+              aria-label="Description"
+              autoFocus
             />
-            <button onClick={handleStart} disabled={loading} style={{
-              ...btnPrimary(loading),
-              background: loading ? "#94a3b8" : c.brand,
-            }}>
-              {loading ? "Starting..." : "▶ Start"}
+          )}
+          <div className="disc-wrap">
+            {isRunning && <span className="pulse" aria-hidden="true" />}
+            <button
+              type="button"
+              className="btn btn-primary btn-icon disc"
+              data-state={isRunning ? "running" : "idle"}
+              onClick={isRunning ? handleStop : handleStart}
+              aria-label={isRunning ? "Stop timer" : "Start timer"}
+              title={isRunning ? "Stop timer" : "Start timer"}
+              aria-busy={loading || undefined}
+            >
+              {loading ? (
+                <LoaderCircle className="spinner" aria-hidden="true" />
+              ) : isRunning ? (
+                <Square aria-hidden="true" />
+              ) : (
+                <Play aria-hidden="true" />
+              )}
             </button>
           </div>
+        </div>
+        {timerError && (
+          <p className="note" data-tone="error" role="alert">
+            {timerError}
+          </p>
         )}
       </div>
 
@@ -451,18 +473,12 @@ export function Popup() {
           worth planning arrives whether or not a timer is running. */}
       <TaskCapture />
 
-      {/* Open app link */}
-      <div style={{ padding: "8px 14px", borderTop: `1px solid ${c.border}`, textAlign: "center" }}>
-        <a href={apiUrl.replace(/\/api.*$/, "")} target="_blank" rel="noreferrer"
-          style={{ fontSize: 11, color: c.fgMuted, textDecoration: "none" }}>
-          Open Time Tracker →
+      <footer className="footer">
+        <a className="link" href={appLinkFor(apiBase)} target="_blank" rel="noreferrer">
+          Open Time Tracker
+          <ArrowUpRight aria-hidden="true" />
         </a>
-      </div>
-
-      <style>{`
-        @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.4; } }
-        input { color-scheme: light dark; }
-      `}</style>
+      </footer>
     </div>
   );
 }

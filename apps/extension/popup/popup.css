@@ -1,0 +1,275 @@
+/*
+ * The popup on the app's own tokens (DESIGN.md, "The Instrument Rack").
+ * Values are copied verbatim from apps/web/src/react-app/index.css :root/.dark
+ * — keep them in sync. The popup only runs in Chrome, so oklch() and
+ * color-mix() are safe. The theme follows the OS (prefers-color-scheme): the
+ * popup can't read the app's per-account theme setting.
+ */
+:root {
+  --background: oklch(0.961 0 0);
+  --foreground: oklch(0.15 0 0);
+  --card: oklch(0.976 0 0);
+  --muted: oklch(0.925 0 0);
+  --muted-foreground: oklch(0.51 0 0);
+  --border: oklch(0.888 0 0);
+  --input: oklch(0.888 0 0);
+  --primary: oklch(0.588 0.207 27.33);
+  --primary-foreground: oklch(1 0 0);
+  --primary-ink: oklch(0.485 0.19 27.33);
+  --destructive-ink: oklch(0.45 0.19 18);
+  --ring: oklch(0.55 0.14 265);
+  --pulse-peak: 0.28;
+
+  --font-sans: "Geist Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "Geist Mono Variable", ui-monospace, SFMono-Regular, monospace;
+  --ease-out-quart: cubic-bezier(0.25, 1, 0.5, 1);
+  --fast: 150ms;
+
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: oklch(0.168 0 0);
+    --foreground: oklch(0.961 0 0);
+    --card: oklch(0.191 0 0);
+    --muted: oklch(0.239 0 0);
+    --muted-foreground: oklch(0.68 0 0);
+    --border: oklch(1 0 0 / 9%);
+    --input: oklch(1 0 0 / 12%);
+    --primary: oklch(0.65 0.207 27.33);
+    --primary-foreground: oklch(0.13 0 0);
+    --primary-ink: oklch(0.76 0.19 27.33);
+    --destructive-ink: oklch(0.72 0.17 12);
+    --ring: oklch(0.7 0.14 265);
+    --pulse-peak: 0.45;
+    color-scheme: dark;
+  }
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  width: 320px;
+  min-height: 120px;
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 1.4;
+  background: var(--background);
+  color: var(--foreground);
+  -webkit-font-smoothing: antialiased;
+}
+::selection { background: color-mix(in oklab, var(--primary) 22%, transparent); }
+
+/* ── Layout ─────────────────────────────────────────────────────────────── */
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 56px;
+  padding: 8px 12px 8px 16px;
+  border-bottom: 1px solid var(--border);
+}
+.section { padding: 12px 16px; }
+.section + .section { border-top: 1px solid var(--border); }
+.stack { display: flex; flex-direction: column; gap: 8px; }
+.row { display: flex; align-items: center; gap: 12px; }
+.row > .grow { flex: 1; min-width: 0; }
+
+.panel {
+  padding: 12px 16px;
+  background: var(--card);
+  border-bottom: 1px solid var(--border);
+}
+
+.footer {
+  padding: 8px 16px 10px;
+  border-top: 1px solid var(--border);
+  text-align: center;
+}
+
+/* ── Type ───────────────────────────────────────────────────────────────── */
+
+.brand { display: flex; align-items: center; gap: 8px; font-weight: 600; }
+.brand svg { width: 24px; height: 24px; flex-shrink: 0; }
+
+/* Readout: Geist Mono 600 at 24px, tabular — the answer to "am I tracking?" */
+.readout {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--font-mono);
+  font-size: 24px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+  color: var(--muted-foreground);
+}
+.readout[data-running] { color: var(--primary-ink); }
+
+.headline { font-size: 16px; font-weight: 600; line-height: 1.25; }
+.label { font-size: 12px; font-weight: 500; color: var(--muted-foreground); }
+.note { font-size: 12px; color: var(--muted-foreground); }
+.note[data-tone="error"] { color: var(--destructive-ink); }
+.truncate { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.description { font-weight: 500; }
+.description[data-empty] { color: var(--muted-foreground); font-weight: 400; }
+
+.link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--muted-foreground);
+  text-decoration: none;
+  border-radius: 9999px;
+  padding: 2px 6px;
+  transition: color var(--fast) var(--ease-out-quart);
+}
+.link:hover { color: var(--foreground); }
+.link svg { width: 12px; height: 12px; }
+
+/* ── Controls: pills (DESIGN.md Shapes) ─────────────────────────────────── */
+
+.field {
+  width: 100%;
+  height: 36px;
+  padding: 0 16px;
+  font: inherit;
+  font-size: 14px;
+  color: var(--foreground);
+  background: var(--background);
+  border: 1px solid var(--input);
+  border-radius: 9999px;
+  outline: none;
+  transition:
+    border-color var(--fast) var(--ease-out-quart),
+    box-shadow var(--fast) var(--ease-out-quart);
+}
+.field::placeholder { color: var(--muted-foreground); }
+.field-sm { height: 32px; padding: 0 12px; font-size: 12px; }
+/* On the settings panel the well sits on --card, one step below it. */
+.panel .field { background: var(--background); }
+select.field {
+  appearance: none;
+  padding-right: 32px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23888' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 10px center;
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 16px;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  white-space: nowrap;
+  border: 1px solid transparent;
+  border-radius: 9999px;
+  background-clip: padding-box;
+  cursor: pointer;
+  outline: none;
+  transition:
+    background-color var(--fast) var(--ease-out-quart),
+    color var(--fast) var(--ease-out-quart),
+    border-color var(--fast) var(--ease-out-quart),
+    box-shadow var(--fast) var(--ease-out-quart),
+    transform var(--fast) var(--ease-out-quart);
+}
+.btn:active:not(:disabled) { transform: scale(0.97); }
+.btn:disabled { opacity: 0.5; cursor: not-allowed; }
+.btn-sm { height: 32px; padding: 0 12px; font-size: 12px; }
+.btn-block { width: 100%; }
+
+.btn-primary { background-color: var(--primary); color: var(--primary-foreground); }
+.btn-primary:hover:not(:disabled) { background-color: color-mix(in oklab, var(--primary) 90%, transparent); }
+
+.btn-outline { background-color: var(--background); color: var(--foreground); border-color: var(--border); }
+.btn-outline:hover:not(:disabled) { background-color: var(--muted); }
+
+.btn-ghost { background-color: transparent; color: var(--muted-foreground); }
+.btn-ghost:hover:not(:disabled),
+.btn-ghost[aria-expanded="true"] { background-color: var(--muted); color: var(--foreground); }
+
+.btn-icon { width: 32px; height: 32px; padding: 0; }
+.btn-icon svg { width: 16px; height: 16px; }
+
+/* One focus vocabulary (The Focus Hue Rule): border to --ring + a 3px ring at 50%. */
+.field:focus-visible,
+.btn:focus-visible {
+  border-color: var(--ring);
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--ring) 50%, transparent);
+}
+
+/* ── The transport disc: Start and Stop in the same spot ────────────────── */
+
+.disc-wrap { position: relative; flex-shrink: 0; width: 40px; height: 40px; }
+.disc {
+  position: relative;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  color: var(--primary-foreground);
+  background-color: var(--primary);
+}
+.disc svg { fill: currentColor; }
+.disc[data-state="idle"] {
+  box-shadow: 0 10px 15px -3px color-mix(in oklab, var(--primary) 40%, transparent),
+    0 4px 6px -4px color-mix(in oklab, var(--primary) 40%, transparent);
+}
+.disc[data-state="idle"]:hover:not(:disabled) {
+  transform: scale(1.05);
+  background-color: var(--primary);
+  box-shadow: 0 10px 15px -3px color-mix(in oklab, var(--primary) 50%, transparent),
+    0 4px 6px -4px color-mix(in oklab, var(--primary) 50%, transparent);
+}
+.disc[data-state="idle"] svg { width: 16px; height: 16px; transform: translateX(1px); }
+.disc[data-state="running"] svg { width: 14px; height: 14px; }
+/* The house ring vanishes on the red fill — lift it off with a ground-coloured gap. */
+.disc:focus-visible {
+  border-color: transparent;
+  box-shadow: 0 0 0 2px var(--background), 0 0 0 5px color-mix(in oklab, var(--ring) 70%, transparent);
+}
+
+/* The running state's two forms, on one 1.6s cadence. */
+.pulse {
+  position: absolute;
+  inset: 0;
+  border-radius: 9999px;
+  background: var(--primary);
+  animation: recording-pulse 1.6s var(--ease-out-quart) infinite;
+}
+.running-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 9999px;
+  background: var(--primary);
+  animation: running-dot 1.6s ease-in-out infinite;
+}
+@keyframes recording-pulse {
+  0% { transform: scale(1); opacity: var(--pulse-peak); }
+  100% { transform: scale(1.7); opacity: 0; }
+}
+@keyframes running-dot {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.35; }
+}
+
+.spinner { width: 16px; height: 16px; animation: spin 0.8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
