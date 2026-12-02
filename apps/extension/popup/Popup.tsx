@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from "react";
 import { ArrowUpRight, LoaderCircle, Play, Settings, Square } from "lucide-react";
 import { clockGlyph, MARK_FACE_RATIO } from "@timetracker/core/brand-mark";
-import { normalizeApiUrl, DEFAULT_API_URL } from "../lib/apiUrl";
+import { appLinkFor, normalizeApiUrl, DEFAULT_API_URL } from "../lib/apiUrl";
 import { makeAuthClient, type ExtAuthClient } from "../lib/auth-client";
 import { TaskCapture } from "./TaskCapture";
 
@@ -39,7 +39,10 @@ export function Popup() {
   // A start or stop the server refused. ("Session expired" never shows here:
   // the worker clears the token first and the popup is already on sign-in.)
   const [timerError, setTimerError] = useState<string | null>(null);
+  // The settings field's text (a draft until saved) and the validated base
+  // the popup actually uses — only the latter reaches a request or a link.
   const [apiUrl, setApiUrl] = useState<string>(DEFAULT_API_URL);
+  const [apiBase, setApiBase] = useState<string>(DEFAULT_API_URL);
   const [showSettings, setShowSettings] = useState(false);
   const [apiUrlError, setApiUrlError] = useState<string | null>(null);
   const [user, setUser] = useState<{ email: string; name?: string } | null>(null);
@@ -60,6 +63,7 @@ export function Popup() {
     chrome.runtime.sendMessage({ type: "GET_STATE" }, async (res) => {
       const base = (res?.apiUrl && normalizeApiUrl(res.apiUrl)) || DEFAULT_API_URL;
       setApiUrl(base);
+      setApiBase(base);
       if (res?.timerState) {
         setTimerState(res.timerState);
         setDescription(res.timerState.description);
@@ -233,6 +237,7 @@ export function Popup() {
         if (res?.ok) {
           const base = res.url ?? normalized;
           setApiUrl(base);
+          setApiBase(base);
           // Rebuild the client against the new backend and re-check the session.
           const client = makeAuthClient(base);
           clientRef.current = client;
@@ -469,7 +474,7 @@ export function Popup() {
       <TaskCapture />
 
       <footer className="footer">
-        <a className="link" href={apiUrl.replace(/\/api.*$/, "")} target="_blank" rel="noreferrer">
+        <a className="link" href={appLinkFor(apiBase)} target="_blank" rel="noreferrer">
           Open Time Tracker
           <ArrowUpRight aria-hidden="true" />
         </a>

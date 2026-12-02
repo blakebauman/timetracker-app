@@ -42,3 +42,19 @@ export function normalizeApiUrl(input: string): string | null {
 
   return url.origin;
 }
+
+/**
+ * The web app's address for a link, rebuilt from the allow-list rather than
+ * passed through: the production origin, or a localhost dev server on a
+ * numeric port. Anything else — including whatever is typed in the settings
+ * field before it's saved — falls back to production, so no input can put a
+ * `javascript:` or foreign URL into the popup's "Open Time Tracker" link.
+ */
+export function appLinkFor(base: string): string {
+  const origin = normalizeApiUrl(base);
+  if (!origin || origin === DEFAULT_API_URL) return DEFAULT_API_URL;
+  const port = Number(new URL(origin).port);
+  return Number.isInteger(port) && port > 0 && port < 65536
+    ? `http://localhost:${port}`
+    : "http://localhost";
+}
