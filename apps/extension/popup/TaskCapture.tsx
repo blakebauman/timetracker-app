@@ -119,21 +119,10 @@ export function TaskCapture() {
     ...parsed.tagHints.map((t) => `@${t}`),
   ].filter(Boolean);
 
-  const fieldStyle: React.CSSProperties = {
-    width: "100%",
-    border: "1px dashed var(--input-border)",
-    borderRadius: 999,
-    padding: "6px 12px",
-    fontSize: 13,
-    outline: "none",
-    background: "var(--bg)",
-    color: "var(--fg)",
-  };
-  const micro: React.CSSProperties = { fontSize: 11, color: "var(--fg-muted)", margin: "4px 4px 0" };
-
   return (
-    <div style={{ padding: "10px 14px 12px", borderTop: "1px solid var(--border)" }}>
+    <div className="section stack">
       <input
+        className="field"
         value={line}
         onChange={(e) => {
           setLine(e.target.value);
@@ -142,14 +131,14 @@ export function TaskCapture() {
         onKeyDown={(e) => e.key === "Enter" && submit()}
         placeholder="Add a task — try “draft report fri p1”"
         aria-label="Add a task"
-        style={fieldStyle}
+        aria-describedby="task-echo"
       />
       {!hinted && projects.length > 1 && (
         <select
+          className="field field-sm"
           value={projectId ?? ""}
           onChange={(e) => setProjectId(e.target.value || null)}
           aria-label="Task project"
-          style={{ ...fieldStyle, border: "1px solid var(--input-border)", marginTop: 6, padding: "4px 10px", fontSize: 12 }}
         >
           <option value="">Choose a project…</option>
           {projects.map((p) => (
@@ -159,19 +148,23 @@ export function TaskCapture() {
           ))}
         </select>
       )}
-      {line.trim() && echo.length > 0 && (
-        <p style={micro}>{[`“${parsed.name}”`, ...echo].join(" · ")}</p>
-      )}
-      {line.trim() && !effectiveProjectId && (
-        <p style={micro}>
-          {projects.length === 0 ? "Create a project in the app first — tasks belong to one." : "Choose a project to add this task."}
-        </p>
-      )}
-      {notice && (
-        <p style={{ ...micro, color: notice.tone === "error" ? "var(--brand)" : "var(--fg-muted)" }} role="status">
-          {notice.text}
-        </p>
-      )}
+      <div id="task-echo" className="stack" style={{ gap: 2, paddingInline: 4 }} hidden={!line.trim() && !notice}>
+        {line.trim() && echo.length > 0 && (
+          <p className="note">{[`“${parsed.name}”`, ...echo].join(" · ")}</p>
+        )}
+        {line.trim() && !effectiveProjectId && (
+          <p className="note">
+            {projects.length === 0
+              ? "Create a project in the app first — tasks belong to one."
+              : "Choose a project to add this task."}
+          </p>
+        )}
+        {notice && (
+          <p className="note" data-tone={notice.tone} role="status">
+            {notice.text}
+          </p>
+        )}
+      </div>
     </div>
   );
 }

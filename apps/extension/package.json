@@ -12,8 +12,11 @@
 		"typecheck": "tsc --noEmit"
 	},
 	"dependencies": {
+		"@fontsource-variable/geist": "catalog:",
+		"@fontsource-variable/geist-mono": "catalog:",
 		"@timetracker/core": "workspace:*",
 		"better-auth": "catalog:",
+		"lucide-react": "catalog:",
 		"react": "catalog:",
 		"react-dom": "catalog:"
 	},

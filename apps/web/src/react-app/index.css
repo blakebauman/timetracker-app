@@ -176,6 +176,8 @@
   50% { opacity: 0.35; }
 }
 
+/* The extension popup carries a verbatim copy of these colour tokens
+   (apps/extension/popup/popup.css) — change both together. */
 :root {
   --font-geist-sans: "Geist Variable", ui-sans-serif, system-ui, sans-serif;
   --font-geist-mono: "Geist Mono Variable", ui-monospace, "SFMono-Regular", monospace;
