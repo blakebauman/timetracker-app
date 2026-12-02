@@ -21,22 +21,55 @@ function resolveBase(apiUrl?: string): string {
 }
 
 async function clearAuth(): Promise<void> {
+  await chrome.storage.local.remove([
+    "authToken",
+    "timerState",
+    "nudgeIds",
+    "dismissedNudges",
+    "sessionExpired",
+  ]);
+  await paintBadge(null);
+}
+
+/**
+ * The server rejected the token (expired, revoked elsewhere, user banned):
+ * clear it like a sign-out, but remember *why*, so the badge asks the user to
+ * sign in again rather than going blank — a blank badge reads as "no timer
+ * running", which is exactly what a dead session can no longer tell. The popup
+ * shows the same notice above its sign-in form. A fresh token clears the flag
+ * (see the storage listener below); an explicit sign-out never sets it.
+ */
+async function expireSession(): Promise<void> {
   await chrome.storage.local.remove(["authToken", "timerState", "nudgeIds", "dismissedNudges"]);
-  chrome.action.setBadgeText({ text: "" });
+  await chrome.storage.local.set({ sessionExpired: true });
+  await paintBadge(null);
 }
 
 // ─── Badge ───────────────────────────────────────────────────────────────────
 
 // Running-timer red (matches the web app's live-indicator use of the brand
-// red). Nudge counts use the warning amber so the two states never read alike.
+// red). Nudge counts and the signed-out "!" use the warning amber so they
+// never read as a running timer.
 const TIMER_BADGE_COLOR = "#e5291a";
 const NUDGE_BADGE_COLOR = "#d97706";
+const DEFAULT_TITLE = "Time Tracker";
+const EXPIRED_TITLE = "Time Tracker — session expired, click to sign in again";
 
 /**
  * Single source of truth for the badge: a running timer's elapsed time wins;
  * otherwise the count of active (non-dismissed) assistant nudges; otherwise empty.
  */
 async function paintBadge(timerState?: TimerState | null): Promise<void> {
+  const { sessionExpired } = (await chrome.storage.local.get("sessionExpired")) as {
+    sessionExpired?: boolean;
+  };
+  if (sessionExpired) {
+    chrome.action.setBadgeText({ text: "!" });
+    chrome.action.setBadgeBackgroundColor({ color: NUDGE_BADGE_COLOR });
+    chrome.action.setTitle({ title: EXPIRED_TITLE });
+    return;
+  }
+  chrome.action.setTitle({ title: DEFAULT_TITLE });
   if (timerState === undefined) {
     const stored = (await chrome.storage.local.get("timerState")) as {
       timerState?: TimerState;
@@ -69,8 +102,9 @@ async function activeNudgeCount(): Promise<number> {
 }
 
 // Centralized authenticated fetch: attaches the bearer header and, on a 401,
-// clears the (expired/revoked) token so the popup drops back to the login form
-// instead of silently reusing a dead credential. Returns null on 401.
+// expires the session (clears the dead token, flags the badge) so the popup
+// drops back to the login form instead of silently reusing a dead credential.
+// Returns null on 401.
 async function authedFetch(
   base: string,
   path: string,
@@ -81,7 +115,7 @@ async function authedFetch(
   headers.set("Authorization", `Bearer ${authToken}`);
   const res = await fetch(`${base}${path}`, { ...init, headers });
   if (res.status === 401) {
-    await clearAuth();
+    await expireSession();
     return null;
   }
   return res;
@@ -196,8 +230,7 @@ chrome.alarms.onAlarm.addListener(async (alarm) => {
         authToken,
       );
       if (res === null) {
-        // 401 — token cleared by authedFetch; drop the badge and stop.
-        chrome.action.setBadgeText({ text: "" });
+        // 401 — authedFetch expired the session and repainted the badge.
         return;
       }
       if (res.ok) {
@@ -299,6 +332,16 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       // Sign-in is handled in the popup by the standard better-auth client
       // (extension/lib/auth-client.ts), which stores the bearer token in
       // chrome.storage.local for this worker to reuse.
+
+      case "SESSION_EXPIRED": {
+        // The popup's getSession found the stored token dead before any poll
+        // did. Only act while a token is still stored, so a late message can't
+        // flag a session the user has since replaced.
+        const { authToken } = (await chrome.storage.local.get("authToken")) as { authToken?: string };
+        if (authToken) await expireSession();
+        sendResponse({ ok: true });
+        break;
+      }
 
       case "SIGN_OUT": {
         await clearAuth();
@@ -538,4 +581,14 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     }
   })();
   return true; // keep channel open for async response
+});
+
+// A new token (sign-in from the popup) ends the "session expired" state:
+// drop the flag and repaint, so the "!" clears without waiting for a tick.
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area !== "local" || !changes.authToken?.newValue) return;
+  chrome.storage.local
+    .remove("sessionExpired")
+    .then(() => paintBadge())
+    .catch(() => {});
 });

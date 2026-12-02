@@ -48,6 +48,9 @@ export function Popup() {
   const [codeSent, setCodeSent] = useState(false);
   const [loginError, setLoginError] = useState<string | null>(null);
   const [loginLoading, setLoginLoading] = useState(false);
+  // Set by the service worker when the server rejected the stored token
+  // (`expireSession`): the sign-in form says why it's back.
+  const [sessionExpired, setSessionExpired] = useState(false);
 
   // Load state on mount. GET_STATE gives us the stored apiUrl + timer state (and
   // nudges the service worker to refresh timer state from the server). We then
@@ -63,12 +66,23 @@ export function Popup() {
       const client = makeAuthClient(base);
       clientRef.current = client;
       try {
-        const { data } = await client.getSession();
-        if (data?.user) setUser({ email: data.user.email, name: data.user.name });
+        const { data, error } = await client.getSession();
+        if (data?.user) {
+          setUser({ email: data.user.email, name: data.user.name });
+        } else if (!error && res?.authToken) {
+          // The server answered and doesn't know this token: it expired or was
+          // revoked before a background poll noticed. Expire it the same way.
+          chrome.runtime.sendMessage({ type: "SESSION_EXPIRED" });
+          setSessionExpired(true);
+        }
       } catch {
         // Offline or unreachable backend — treat as signed out for now.
       }
       setInitializing(false);
+    });
+
+    chrome.storage.local.get("sessionExpired", (stored) => {
+      if (stored.sessionExpired) setSessionExpired(true);
     });
 
     chrome.storage.session.get("pageContext", ({ pageContext }) => {
@@ -88,6 +102,7 @@ export function Popup() {
         setUser(null);
         setTimerState(null);
       }
+      if ("sessionExpired" in changes) setSessionExpired(Boolean(changes.sessionExpired?.newValue));
     };
     chrome.storage.onChanged.addListener(handler);
     return () => chrome.storage.onChanged.removeListener(handler);
@@ -138,6 +153,7 @@ export function Popup() {
       return;
     }
     setUser({ email: data.user.email, name: data.user.name });
+    setSessionExpired(false);
     setLoginCode("");
     setCodeSent(false);
     // Now that a token is stored, nudge the worker to refresh the badge/timer.
@@ -275,6 +291,11 @@ export function Popup() {
         </div>
 
         <div style={{ padding: "14px" }}>
+          {sessionExpired && (
+            <p role="status" style={{ fontSize: 12, color: c.fgMuted, margin: "0 0 10px" }}>
+              Your session expired. Sign in to pick up where you left off.
+            </p>
+          )}
           <p style={{ fontSize: 13, fontWeight: 600, color: c.fg, marginBottom: 10 }}>
             Sign in to Time Tracker
           </p>
