@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { CLIENT_ID } from "@/lib/api";
+import { handleSessionExpired } from "@/lib/session-expiry";
 import { adoptReplayedTimer } from "@/hooks/useTimer";
 import {
   countPendingMutations,
@@ -77,6 +78,13 @@ async function drainQueue(): Promise<number> {
       });
     } catch {
       // Still offline — stop trying
+      break;
+    }
+    // Signed out (the session expired while offline): this write is still the
+    // user's — keep it and the rest of the queue for after sign-in, rather
+    // than dropping it as a 4xx verdict on the request.
+    if (res.status === 401) {
+      handleSessionExpired();
       break;
     }
     if (res.ok) replayed += 1;
