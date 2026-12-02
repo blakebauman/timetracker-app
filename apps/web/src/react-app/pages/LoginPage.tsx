@@ -14,6 +14,7 @@ import {
 } from "@/components/ui/card";
 import { useAuth } from "@/hooks/useAuth";
 import { authClient } from "@/lib/auth-client";
+import { safeNextPath } from "@/lib/session-expiry";
 import { KeyRound } from "lucide-react";
 import { BrandMark } from "@/components/brand/BrandMark";
 import { BrandGlow } from "@/components/brand/BrandGlow";
@@ -48,6 +49,10 @@ export function LoginPage() {
   // Better Auth lands here after the emailed delete-account link is opened
   // (DangerZoneCard passes callbackURL "/login?deleted=1").
   const accountDeleted = params.get("deleted") === "1";
+  // Sent here by an expired session or a deep link (lib/session-expiry.ts):
+  // sign-in returns to that page rather than the Timer.
+  const sessionExpired = params.get("expired") === "1";
+  const next = safeNextPath(params.get("next"));
   const [email, setEmail] = useState("");
   const [error, setError] = useState(() => {
     const oauthError = params.get("error");
@@ -75,8 +80,8 @@ export function LoginPage() {
   // navigating right after a sign-in call resolves races AuthGuard's
   // useSession(), which can still read the stale "logged out" cache for a tick.
   useEffect(() => {
-    if (user) navigate("/");
-  }, [user, navigate]);
+    if (user) navigate(next, { replace: true });
+  }, [user, navigate, next]);
 
   const handlePasskeySignIn = async () => {
     setError("");
@@ -93,7 +98,7 @@ export function LoginPage() {
     // The redirect takes a beat; without a pending state the button stays
     // live and a second click starts a second OAuth round-trip.
     setGooglePending(true);
-    authClient.signIn.social({ provider: "google", callbackURL: "/", errorCallbackURL: "/login?error=google" });
+    authClient.signIn.social({ provider: "google", callbackURL: next, errorCallbackURL: "/login?error=google" });
   };
 
   const handleSendCode = async () => {
@@ -137,7 +142,7 @@ export function LoginPage() {
     setLinkPending(true);
     const { error: sendError } = await authClient.signIn.magicLink({
       email,
-      callbackURL: "/",
+      callbackURL: next,
     });
     setLinkPending(false);
     if (sendError) {
@@ -162,6 +167,12 @@ export function LoginPage() {
         {accountDeleted && (
           <p role="status" className="mb-4 text-center text-sm text-muted-foreground">
             Your account has been deleted. Thanks for tracking with us.
+          </p>
+        )}
+
+        {sessionExpired && !accountDeleted && (
+          <p role="status" className="mb-4 text-center text-sm text-muted-foreground">
+            Your session expired. Sign in to pick up where you left off.
           </p>
         )}
 

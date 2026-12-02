@@ -1,4 +1,5 @@
 import { addPendingMutation } from "@/lib/idb";
+import { handleSessionExpired } from "@/lib/session-expiry";
 import type {
   Settings,
   AssistantMemory,
@@ -182,6 +183,11 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
         ...(options?.headers as Record<string, string> | undefined),
       },
     });
+    // The session is gone: go to sign-in instead of failing this call. The
+    // promise is left pending on purpose — the page is navigating away, and
+    // rejecting would put a "Failed to …" toast on screen for every query
+    // and mutation in flight (lib/session-expiry.ts).
+    if (res.status === 401 && handleSessionExpired()) return new Promise<T>(() => {});
     if (!res.ok) {
       const raw = await res.text().catch(() => "");
       throw new ApiError(errorMessage(raw, res.statusText), res.status);
