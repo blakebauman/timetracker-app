@@ -30,7 +30,7 @@ catalog:
   sharp: ^0.35.5
 
   # bundler / test runner
-  vite: ^8.3.2
+  vite: ^8.3.7
   "@vitejs/plugin-react": 6.1.2
   "@playwright/test": ^1.64.1
 
